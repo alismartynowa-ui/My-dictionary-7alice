@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.sheetjs.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://translate.googleapis.com https://api.tatoeba.org https://tatoeba.org https://en.wiktionary.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#3498db"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Словник</title>
+<style>
+:root{--b:#3498db;--bg:#fff;--t:#222;--g:#888;--l:#e6e6e6;--ok:#8bc34a;--bad:#e57373}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1f23;--t:#eee;--g:#999;--l:#333}}
+*{box-sizing:border-box}body{margin:0;font:17px system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{background:var(--b);color:#fff;padding:12px;display:flex;gap:8px;align-items:center;position:sticky;top:0;z-index:5}
+header select,header button{font:inherit;border:0;border-radius:8px;padding:6px 10px}
+header b{flex:1;font-size:19px}
+#main{padding:8px 12px 90px}
+input,textarea,select{font:inherit;width:100%;padding:10px;margin:4px 0;border:1px solid var(--l);border-radius:8px;background:var(--bg);color:var(--t)}
+.row{display:flex;gap:8px;align-items:center}
+.w{padding:10px 0;border-bottom:1px solid var(--l);display:flex;gap:10px;align-items:center}
+.w .x{flex:1}.w .a{font-size:20px}.w .s{color:var(--g);font-size:15px}
+.p{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:12px;color:var(--g);flex:none}
+.btn{background:var(--b);color:#fff;border:0;border-radius:10px;padding:11px 16px;font:inherit;width:100%;margin:5px 0}
+.btn.o{background:none;color:var(--b);border:1px solid var(--b)}
+.btn.ok{background:var(--ok)}.btn.bad{background:var(--bad)}.btn.g{background:var(--l);color:var(--t)}
+.fab{position:fixed;right:18px;bottom:22px;width:58px;height:58px;border-radius:50%;background:var(--b);color:#fff;font-size:32px;border:0;box-shadow:0 2px 8px #0005}
+.tabs{display:flex;gap:6px;margin:8px 0}.tabs button{flex:1}
+.q{font-size:26px;text-align:center;margin:22px 0}
+.pr{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tag{display:inline-block;background:var(--l);border-radius:12px;padding:1px 8px;font-size:13px;margin-right:4px}
+h3{margin:14px 0 4px}
+</style></head><body>
+<header><button onclick="go(view=='menu'?'list':'menu')">☰</button><b id="ttl" onclick="go('list')">Словник</b><select id="dsel" onchange="S.cur=this.value;save();go('list')"></select></header>
+<div id="main"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const init=()=>({cur:"Portuguese",d:{Portuguese:{lang:"pt-BR",w:[]},English:{lang:"en-US",w:[]}}});
+const BAD=["__proto__","constructor","prototype"];
+const okL=l=>/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(l)?l:"en-US";
+const cs=x=>String(x==null?"":x).slice(0,2000);
+function clean(o){if(!o||typeof o!="object"||!o.d||typeof o.d!="object")return null;const R={cur:"",d:{},as:o.as!==false};
+ for(const k of Object.keys(o.d)){if(BAD.includes(k))continue;const v=o.d[k];if(!v||!Array.isArray(v.w))continue;
+  R.d[k]={lang:okL(v.lang),w:v.w.filter(w=>w&&typeof w=="object").slice(0,50000).map((w,i)=>({id:Number.isFinite(+w.id)?+w.id:Date.now()+i+Math.random(),d:Number.isFinite(+w.d)?+w.d:Date.now(),w:cs(w.w),tr:cs(w.tr),t:(Array.isArray(w.t)?w.t:[]).map(cs).filter(Boolean),ex:cs(w.ex),tg:(Array.isArray(w.tg)?w.tg:[]).map(cs).filter(Boolean),learned:!!w.learned,p:Math.max(0,Math.min(100,Math.round(+w.p)||0))})).filter(w=>w.w)}}
+ const ks=Object.keys(R.d);if(!ks.length)return null;R.cur=ks.includes(o.cur)?o.cur:ks[0];return R}
+document.addEventListener("click",e=>{const a=e.target.closest("[data-sp]");if(a){speak(a.dataset.sp);return}const b=e.target.closest("[data-ed]");if(b)go("edit",b.dataset.ed)});
+let PEND=null,DI=null;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();DI=e;const b=$("#inst");if(b)b.style.display="block"});
+if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register("sw.js").catch(()=>{});
+let S;try{S=clean(JSON.parse(localStorage.getItem("slovnyk")))||init()}catch(e){S=init()}
+const save=()=>{try{localStorage.setItem("slovnyk",JSON.stringify(S))}catch(e){OK=false}};
+const D=()=>S.d[S.cur];
+const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
+function speak(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=D().lang;speechSynthesis.speak(u)}catch(e){}}
+let q="",tag="",view="list",editId=null;
+function drop(){const s=$("#dsel");s.innerHTML=Object.keys(S.d).map(k=>`<option ${k==S.cur?"selected":""}>${esc(k)}</option>`).join("")}
+function go(v,id){view=v;editId=id||null;drop();$("#ttl").textContent=v=="menu"?"Меню":"Словник";({list:list,edit:edit,menu:menu,train:trainMenu})[v]()}
+function list(){
+ const W=D().w.slice().sort((a,b)=>b.d-a.d);
+ const tags=[...new Set(W.flatMap(w=>w.tg||[]))];
+ const F=W.filter(w=>(!tag||(w.tg||[]).includes(tag))&&(!q||(w.w+" "+w.t.join(" ")).toLowerCase().includes(q.toLowerCase())));
+ $("#main").innerHTML=(OK?"":`<div style="background:#e57373;color:#fff;padding:10px;border-radius:8px;margin:6px 0">Тут дані не зберігаються після закриття. Відкрий файл у Chrome (Завантаження → файл → Відкрити в Chrome) або зроби бекап у меню ☰.</div>`)+`<div class="row"><input id="qi" autocapitalize="off" placeholder="Пошук" value="${esc(q)}" oninput="q=this.value;lr()"><select style="width:40%" onchange="tag=this.value;lr()"><option value="">усі теги</option>${tags.map(t=>`<option ${t==tag?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
+ <button class="btn o" onclick="go('train')">Тренування</button><div id="lst"></div><button class="fab" onclick="go('edit')">+</button>`;lr()}
+function lr(){
+ const W=D().w.slice().sort((a,b)=>b.d-a.d).filter(w=>(!tag||(w.tg||[]).includes(tag))&&(!q||(w.w+" "+w.t.join(" ")).toLowerCase().includes(q.toLowerCase())));
+ $("#lst").innerHTML=(q.trim()&&!D().w.some(w=>w.w.toLowerCase()==q.trim().toLowerCase())?`<div style="text-align:center;padding:12px"><a href="#" style="color:var(--b);font-size:19px" onclick="pre=q.trim();go('edit');fill();return false">+ додати нове слово <b>${esc(q.trim())}</b></a></div>`:"")+`<div class="s" style="color:var(--g)">Слів: ${W.length}</div>`+W.slice(0,300).map(w=>`<div class="w"><button class="p" style="border:0;background:var(--b);color:#fff" data-sp="${esc(w.w)}">🔊</button><div class="x" data-ed="${esc(w.id)}"><div class="a">${esc(w.w)} <span class="s">${esc(w.tr)}</span></div><div class="s">${esc(w.t.join(", "))}</div></div><div class="p" style="background:conic-gradient(var(--ok) ${(w.p||0)*3.6}deg,var(--l) 0)">${w.learned?"✓":(w.p||0)+"%"}</div></div>`).join("")+(W.length>300?`<div class="s">…уточни пошук, показано 300</div>`:"")}
+function edit(){
+ const w=editId?D().w.find(x=>x.id==editId):{w:pre,tr:"",t:[],ex:"",tg:[],learned:false};
+ $("#main").innerHTML=`<button class="btn g" onclick="go('list')">← Назад</button>
+ <input id="e1" autocapitalize="off" placeholder="Слово" value="${esc(w.w)}"><input id="e2" placeholder="Транскрипція" value="${esc(w.tr)}">
+ <input id="e3" placeholder="Переклади через ; (крапку з комою)" value="${esc(w.t.join("; "))}">
+ <textarea id="e4" rows="4" placeholder="Приклади речень">${esc(w.ex)}</textarea>
+ <input id="e5" placeholder="Теги через кому" value="${esc((w.tg||[]).join(", "))}">
+ <label><input type="checkbox" id="e6" style="width:auto" ${w.learned?"checked":""}> Вивчено</label>
+ <button class="btn" onclick="sv()">Зберегти</button><button class="btn o" onclick="speak($('#e1').value)">🔊 Озвучити</button><button class="btn o" onclick="fill()">Підтягнути переклад і приклади</button><div id="st" class="s" style="color:var(--g)"></div><div id="sug"></div>
+ ${editId?`<button class="btn bad" onclick="del()">Видалити</button>`:""}`}
+const sp=s=>s.split(/[,;]/).map(x=>x.trim()).filter(Boolean);const spt=s=>s.split(/;|\n/).map(x=>x.trim()).filter(Boolean);
+window.onerror=m=>{msg("Помилка: "+m)};
+function msg(t){let d=$("#toast");if(!d){d=document.createElement("div");d.id="toast";d.style.cssText="position:fixed;left:12px;right:12px;bottom:90px;background:#333;color:#fff;padding:12px;border-radius:10px;z-index:99;font-size:16px";document.body.appendChild(d)}d.textContent=t;d.style.display="block";clearTimeout(d.t);d.t=setTimeout(()=>d.style.display="none",6000)}
+const AS=()=>S.as!==false;const ax=w=>{if(w&&AS())speak(w.w)};
+const asb=()=>`<button class="btn g" style="width:auto;padding:5px 12px;margin:0" onclick="S.as=!AS();save();this.textContent=AS()?'🔊 авто: так':'🔇 авто: ні'">${AS()?"🔊 авто: так":"🔇 авто: ні"}</button>`;
+let OK=true;try{localStorage.setItem("_t","1");localStorage.removeItem("_t")}catch(e){OK=false}let pre="",SK=true;
+const KG=()=>{try{return localStorage.getItem("slovnyk_k")||""}catch(e){return""}};
+const MG=()=>{try{return localStorage.getItem("slovnyk_m")||"gemini-2.5-flash"}catch(e){return"gemini-2.5-flash"}};
+function svK(){try{localStorage.setItem("slovnyk_k",$("#gk").value.trim());localStorage.setItem("slovnyk_m",$("#gm").value.trim()||"gemini-2.5-flash");msg("Збережено")}catch(e){msg("Не вдалося зберегти. Відкрий файл у Chrome.")}}
+async function lsM(){const k=$("#gk").value.trim();if(!k)return msg("Спершу встав ключ");try{const d=await(await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key="+encodeURIComponent(k))).json();if(d.error)return msg(d.error.message);const L=(d.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")&&/flash/.test(m.name)).map(m=>m.name.replace("models/",""));$("#ml").innerHTML=L.length?`<div class="s" style="color:var(--g)">Натисни, щоб обрати модель:</div>`+L.map(x=>`<span class="tag" style="font-size:15px;padding:4px 10px;margin:3px" onclick="$('#gm').value=this.textContent">${esc(x)}</span>`).join(""):"Моделей flash не знайдено"}catch(e){msg("Помилка: "+e.message)}}
+async function gem(w,sl){const ln=D().lang=="pt-BR"?"Brazilian Portuguese":(LN[sl]||sl);
+ const p=`Dictionary entry for the ${ln} word "${w}" for a Ukrainian learner. Return ONLY JSON: {"transcription":"IPA","forms":"","translations":[{"pos":"іменник","gender":"","meanings":["..."]}],"examples":[{"src":"sentence in ${ln}","uk":"Ukrainian translation"}]}. Rules: for nouns set gender to "ч." (masculine) or "ж." (feminine) according to the grammatical gender of the ${ln} word, otherwise gender is ""; for adjectives and other variable words put the Portuguese forms in forms (for example "alto, alta, altos, altas") and give meanings in Ukrainian masculine singular only, never mixing masculine and feminine variants; meanings in Ukrainian only (no Russian words), lowercase, 1-3 per part of speech, most common first, do not invent meanings; pos in Ukrainian (іменник, дієслово, прикметник, прислівник...); exactly 2 natural examples under 12 words that contain the word or its inflected form; if it is not a real ${ln} word return {"translations":[],"examples":[]}.`;
+ const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MG()+":generateContent?key="+encodeURIComponent(KG()),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:p}]}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})});
+ const d=await r.json();if(d.error)throw new Error(String(d.error.message).slice(0,120));
+ return JSON.parse(d.candidates[0].content.parts.map(x=>x.text||"").join("").replace(/```json|```/g,"").trim())}
+async function gt(t,sl,tl){const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&dt=bd&sl="+sl+"&tl="+tl+"&q="+encodeURIComponent(t));return r.json()}
+const POS={noun:"ім.",verb:"дієсл.",adjective:"прикм.",adverb:"присл.",preposition:"прийм.",conjunction:"спол.",pronoun:"займ.",interjection:"вигук"};
+const LN={pt:"Portuguese",en:"English",es:"Spanish",de:"German",fr:"French",it:"Italian",pl:"Polish"};
+function addG(x){const e=$("#e5"),a=sp(e.value);if(!a.includes(x))a.push(x);e.value=a.join(", ")}
+function addT(x){const e=$("#e3"),a=spt(e.value);if(!a.includes(x))a.push(x);e.value=a.join("; ")}
+const chip=x=>`<span class="tag" style="font-size:16px;padding:4px 10px;margin:3px" onclick="addT(this.textContent)">${esc(x)}</span>`;
+async function exs(w,sl){let A=[];const tc={pt:"por",en:"eng",es:"spa",de:"deu",fr:"fra",it:"ita",pl:"pol"}[sl];const DR=[];
+ try{const d=await(await fetch("https://api.tatoeba.org/v1/sentences?lang="+tc+"&q="+encodeURIComponent(w)+"&trans:lang=ukr&showtrans:lang=ukr")).json();(d.data||[]).forEach(x=>{const u=(x.translations||[]).flat().find(y=>y.lang=="ukr");if(u&&x.text.length<110)DR.push(x.text+" — "+u.text)})}catch(e){}
+ if(DR.length)return DR.slice(0,2);
+ try{const d=await(await fetch("https://tatoeba.org/en/api_v0/search?from="+tc+"&query="+encodeURIComponent(w)+"&sort=relevance")).json();A=(d.results||[]).map(x=>x.text)}catch(e){}
+ if(!A.length){const d=await(await fetch("https://en.wiktionary.org/w/api.php?action=parse&format=json&origin=*&prop=wikitext&page="+encodeURIComponent(w))).json();const t=((d.parse||{}).wikitext||{})["*"]||"";const ln=LN[sl];const i=t.indexOf("=="+ln+"==");if(i<0)return[];let k=t.slice(i+ln.length+4);const n=k.search(/\n==[^=]/);if(n>0)k=k.slice(0,n);
+  const re=new RegExp("\\{\\{(?:ux|uxi|usex)\\|"+sl+"\\|([^|}]+)","g");let m;while((m=re.exec(k)))A.push(m[1].replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,"$1").replace(/'{2,3}/g,"").trim())}
+ A=A.filter(x=>x.length<110&&!/[{}<>|]/.test(x)).slice(0,2);const out=[];for(const x of A){const u=await gt(x,sl,"uk");out.push(x+" — "+u[0].map(y=>y[0]).join(""))}return out}
+async function fill(){const raw=($("#e1")||{}).value;if(!raw||!raw.trim())return;const w=raw.trim().toLowerCase(),st=$("#st"),sg=$("#sug");st.textContent="Шукаю…";sg.innerHTML="";const sl=D().lang.split("-")[0];let r1="",r2="";
+ if(KG()){try{const j=await gem(w,sl);let h="";(j.translations||[]).forEach(g=>{h+=`<div class="s" style="color:var(--g)">${esc(g.pos||"")}${g.gender?" · "+esc(g.gender)+" рід "+`<span class="tag" onclick="addG('${g.gender=="ч."?"ч.р.":"ж.р."}')">+ тег</span>`:""}</div>`+(g.meanings||[]).map(x=>chip(String(x).toLowerCase())).join("")});
+  if(j.forms)h=`<div class="s" style="color:var(--g)">форми: ${esc(j.forms)}</div>`+h;
+  sg.innerHTML=h?`<div class="s" style="color:var(--g);margin-top:8px">Натисни, щоб додати до перекладів:</div>`+h:"";
+  if(j.transcription&&!$("#e2").value)$("#e2").value=j.transcription;
+  if((j.examples||[]).length&&!$("#e4").value)$("#e4").value=j.examples.slice(0,2).map(x=>x.src+" — "+x.uk).join("\n");
+  st.textContent=h?"Gemini: готово. Перевір і виправ, якщо треба.":"Gemini не знайшов такого слова.";return}catch(e){st.textContent="Gemini: "+e.message+". Пробую без нього…"}}
+ try{let h="";const pv=sl!="en";const j=await gt(w,sl,pv?"en":"uk");
+  for(const g of (j[1]||[])){const E=g[2]?g[2].slice(0,4).map(x=>x[0]):g[1].slice(0,4);let U=E;
+   if(pv){const r=await gt(E.join("\n"),"en","uk");U=r[0].map(x=>x[0]).join("").split("\n")}
+   U=[...new Set(U.map(x=>x.trim().toLowerCase()).filter(Boolean))];
+   h+=`<div class="s" style="color:var(--g)">${POS[g[0]]||esc(g[0])}${pv?" · "+esc(E.join(", ")):""}</div>`+U.map(x=>chip(x)).join("")}
+  if(!h){const d=pv?await gt(w,sl,"uk"):j;const m=d[0].map(x=>x[0]).join("").toLowerCase();if(m)h=chip(m)}
+  sg.innerHTML=h?`<div class="s" style="color:var(--g);margin-top:8px">Натисни, щоб додати до перекладів:</div>`+h:"";r1=h?"є":"не знайдено"}catch(e){r1="помилка ("+e.message+")"}
+ try{const ex=await exs(w,sl);if(ex.length&&!$("#e4").value)$("#e4").value=ex.join("\n");r2=ex.length?"є":"не знайдено"}catch(e){r2="помилка ("+e.message+")"}
+ st.textContent="Переклади: "+r1+". Приклади: "+r2+"."}
+function sv(){const o={w:$("#e1").value.trim(),tr:$("#e2").value.trim(),t:spt($("#e3").value),ex:$("#e4").value,tg:sp($("#e5").value),learned:$("#e6").checked};
+ if(!o.w)return msg("Введи слово");
+ if(editId){Object.assign(D().w.find(x=>x.id==editId),o)}else D().w.push({...o,id:Date.now()+Math.random(),d:Date.now(),p:0});
+ save();pre="";go("list")}
+function del(){if(!del.c){del.c=1;msg("Натисни «Видалити» ще раз, щоб підтвердити");setTimeout(()=>del.c=0,4000);return}del.c=0;D().w=D().w.filter(x=>x.id!=editId);save();go("list")}
+function menu(){
+ $("#main").innerHTML=`<button id="inst" class="btn" style="display:${DI?"block":"none"}" onclick="DI&&DI.prompt()">Встановити як додаток</button><h3>Словники</h3><button class="btn o" onclick="newD()">+ Новий словник</button>
+ <h3>Імпорт / експорт</h3>
+ <button class="btn o" onclick="$('#fi').click()">Імпорт слів (Excel або CSV)</button>
+ <button class="btn o" onclick="exX()">Експорт у Excel (або CSV)</button>
+ <h3>Автопереклад (Gemini)</h3><p class="s" style="color:var(--g)">Безкоштовний ключ без картки: aistudio.google.com/app/apikey. Ключ зберігається лише в цьому браузері й не потрапляє в бекап.</p><input id="gk" type="password" autocomplete="off" placeholder="API-ключ" value="${esc(KG())}"><input id="gm" autocapitalize="off" value="${esc(MG())}"><button class="btn o" onclick="lsM()">Показати доступні моделі</button><div id="ml"></div><button class="btn" onclick="svK()">Зберегти</button>
+ <h3>Резервна копія</h3>
+ <button class="btn o" onclick="bk()">Зберегти бекап (JSON)</button>
+ <button class="btn o" onclick="$('#fj').click()">Відновити з бекапу</button>
+ <input type="file" id="fi" hidden accept=".xlsx,.xls,.csv" onchange="imp(this.files[0])"><input type="file" id="fj" hidden accept=".json" onchange="rest(this.files[0])">
+ <p class="s" style="color:var(--g)">Дані зберігаються в браузері цього телефона. Роби бекап регулярно.</p>`}
+function newD(){$("#main").innerHTML=`<button class="btn g" onclick="go('menu')">← Назад</button><input id="nn" placeholder="Назва словника"><input id="nl" value="en-US" placeholder="Код мови: pt-BR, en-US, es-ES…"><button class="btn" onclick="mkD()">Створити</button>`}
+function mkD(){const n=$("#nn").value.trim().slice(0,40);if(!n||BAD.includes(n))return msg("Введи іншу назву");if(S.d[n])return msg("Такий словник уже є");S.d[n]={lang:okL($("#nl").value.trim()),w:[]};S.cur=n;save();go("list")}
+function dl(name,blob){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+function bk(){dl("slovnyk-backup.json",new Blob([JSON.stringify(S)],{type:"application/json"}))}
+function rest(f){if(!f)return;f.text().then(t=>{try{const o=clean(JSON.parse(t));if(!o)throw 0;PEND=o;const n=Object.values(o.d).reduce((a,d)=>a+d.w.length,0);$("#main").innerHTML=`<p>У бекапі ${n} слів, словників: ${Object.keys(o.d).length}. Замінити ними поточні дані?</p><button class="btn bad" onclick="S=PEND;save();go('list')">Так, замінити</button><button class="btn g" onclick="go('menu')">Скасувати</button>`}catch(e){msg("Не вдалося прочитати файл")}})}
+function rows(){const r=[["Слово","Транскрипція","Переклади","Приклади","Теги","Вивчено"]];D().w.forEach(w=>r.push([w.w,w.tr,w.t.join("; "),w.ex,(w.tg||[]).join("; "),w.learned?1:0]));return r}
+function csvOut(r){dl(S.cur+".csv",new Blob(["\ufeff"+r.map(x=>x.map(c=>{c=String(c);if(/^[=+\-@\t\r]/.test(c))c="'"+c;return '"'+c.replace(/"/g,'""')+'"'}).join(",")).join("\n")],{type:"text/csv"}))}
+function loadX(){if(window.XLSX)return Promise.resolve();const L=u=>new Promise((ok,no)=>{const e=document.createElement("script");e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)});return L("https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js").catch(()=>L("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"))}
+function exX(){const r=rows();loadX().then(()=>{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(r),S.cur.slice(0,31));XLSX.writeFile(wb,S.cur+".xlsx")}).catch(()=>csvOut(r))}
+function csv(t){const R=[];let r=[],c="",in_=false;for(let i=0;i<t.length;i++){const ch=t[i];if(in_){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else in_=false}else c+=ch}else if(ch=='"')in_=true;else if(ch==","){r.push(c);c=""}else if(ch=="\n"){r.push(c);R.push(r);r=[];c=""}else if(ch!="\r")c+=ch}
+ if(c||r.length){r.push(c);R.push(r)}return R}
+function imp(f){if(!f)return;
+ const fin=R=>{if(!R.length)return;let h=R[0].map(x=>String(x).toLowerCase()),m={w:0,tr:-1,t:1,ex:2,tg:-1,l:-1,ad:-1},hasH=false;
+  const fd=(...k)=>h.findIndex(x=>k.some(y=>x.includes(y)));
+  if(fd("слово","word")>=0){hasH=true;m={ad:fd("additional","додатк"),w:fd("слово","word"),tr:fd("транскр","transcr"),t:fd("переклад","transl"),ex:fd("приклад","example"),tg:fd("тег","tag"),l:fd("вивчен","learn")}}
+  let n=0,u=0;R.slice(hasH?1:0).forEach(r=>{const w=String(r[m.w]||"").trim();if(!w)return;
+   const t=m.t>=0?spt(String(r[m.t]||"")):[];if(m.ad>=0)spt(String(r[m.ad]||"")).forEach(z=>{if(!t.includes(z))t.push(z)});const lv=m.l>=0?String(r[m.l]).trim():"";const ex=D().w.find(x=>x.w.toLowerCase()==w.toLowerCase());
+   if(ex){t.forEach(z=>{if(!ex.t.includes(z))ex.t.push(z)});u++}
+   else{D().w.push({id:Date.now()+Math.random(),d:Date.now()-n,w,tr:m.tr>=0?String(r[m.tr]||""):"",t,ex:m.ex>=0?String(r[m.ex]||""):"",tg:m.tg>=0?sp(String(r[m.tg]||"")):[],learned:/^(v|1|✓)$/i.test(lv),p:parseInt(lv)||0});n++}});
+  save();msg("Додано: "+n+", об’єднано: "+u);go("list")};
+ if(/\.csv$/i.test(f.name))f.text().then(t=>fin(csv(t)));
+ else loadX().then(()=>f.arrayBuffer()).then(b=>{const wb=XLSX.read(b);fin(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1}))}).catch(()=>msg("Не вдалося відкрити xlsx (потрібен інтернет). Збережи файл як CSV."))}
+/* ---- тренування ---- */
+let T;
+function trainMenu(){const n=D().w.length;
+ $("#main").innerHTML=`<button class="btn g" onclick="go('list')">← Назад</button><h3>Тренування (слів: ${n})</h3>
+ ${[["tr","Слово → переклад"],["wd","Переклад → слово"],["au","Аудіо → переклад"],["wr","Написати слово за перекладом"],["pr","Зіставлення пар"]].map(a=>`<button class="btn o" onclick="start('${a[0]}')">${a[1]}</button>`).join("")}
+ <label><input type="checkbox" style="width:auto" ${SK?"checked":""} onchange="SK=this.checked"> Пропускати вивчені</label>`}
+function start(m){let P=D().w.filter(w=>w.t.length);if(SK&&P.some(w=>!w.learned))P=P.filter(w=>!w.learned);
+ if(D().w.length<5)return msg("У словнику «"+S.cur+"» замало слів: потрібно хоча б 5 з перекладами. Додай слова або зроби імпорт.");
+ T={m,q:shuf(P).slice(0,m=="pr"?15:10),i:0,ok:0};nx()}
+function res(w,ok){w.p=Math.max(0,Math.min(100,(w.p||0)+(ok?20:-10)));if(ok)T.ok++;save()}
+function opts(w,f){const o=shuf(D().w.filter(x=>x!=w&&x.t.length&&f(x)!=f(w))).slice(0,3).map(f);return shuf([f(w),...o])}
+function nx(){
+ if(T.i>=T.q.length){$("#main").innerHTML=`<div class="q">Готово: ${T.ok} з ${T.q.length}</div><button class="btn" onclick="start('${T.m}')">Ще раз</button><button class="btn g" onclick="go('train')">До тренувань</button>`;return}
+ if(T.m=="pr")return pairs();
+ const w=T.q[T.i],m=T.m;
+ const head=`<div class="row" style="justify-content:space-between;color:var(--g)"><span>${T.i+1} / ${T.q.length}</span>${asb()}</div>`;
+ if(m=="wr"){$("#main").innerHTML=head+`<div class="q">${esc(w.t.join(", "))}</div><input id="ans" autocomplete="off" autocapitalize="off" placeholder="Напиши слово"><button class="btn" onclick="chk()">Перевірити</button><button class="btn g" onclick="T.i++;nx()">Пропустити</button><div id="fb"></div>`;return}
+ const f=m=="wd"?x=>x.w:x=>x.t[0];T.ans=f(w);
+ const pr=m=="wd"?w.t[0]:m=="au"?"🔊":w.w;
+ $("#main").innerHTML=head+`<div class="q">${esc(pr)} ${m=="tr"?`<button class="p" style="border:0;background:var(--b);color:#fff;display:inline-grid" data-sp="${esc(w.w)}">🔊</button>`:""}</div>`+(m=="au"?`<button class="btn o" data-sp="${esc(w.w)}">Повторити</button>`:"")+opts(w,f).map(o=>`<button class="btn o" data-v="${esc(o)}" onclick="pick(this)">${esc(o)}</button>`).join("");
+ if(m=="au")speak(w.w);else if(m=="tr")ax(w)}
+function pick(b){const c=T.ans,ok=b.dataset.v==c;b.className="btn "+(ok?"ok":"bad");document.querySelectorAll("[data-v]").forEach(x=>{x.onclick=null;if(x.dataset.v==c)x.className="btn ok"});if(T.m=="wd")ax(T.q[T.i]);res(T.q[T.i],ok);setTimeout(()=>{T.i++;nx()},ok?500:1300)}
+function chk(){const w=T.q[T.i],a=$("#ans").value.trim();if(!a)return;ax(w);
+ if(a.toLowerCase()==w.w.toLowerCase()){res(w,true);$("#fb").innerHTML=`<p style="color:var(--ok)">Вірно</p>`;setTimeout(()=>{T.i++;nx()},600)}
+ else{res(w,false);$("#fb").innerHTML=`<p style="color:var(--bad)">${norm(a)==norm(w.w)?"Майже, перевір акценти: ":"Правильно: "}<b>${esc(w.w)}</b></p><button class="btn" onclick="T.i++;nx()">Далі</button>`}}
+function pairs(){
+ const g=T.q.slice(T.i,T.i+5);let L=null,left=g.length,bad=new Set;
+ $("#main").innerHTML=`<div class="row" style="justify-content:flex-end">${asb()}</div><div class="pr"><div id="pl">${shuf(g).map(w=>`<button class="btn o" data-k="${w.id}">${esc(w.w)}</button>`).join("")}</div><div id="pq">${shuf(g).map(w=>`<button class="btn o" data-k="${w.id}">${esc(w.t[0])}</button>`).join("")}</div></div>`;
+ document.querySelectorAll("#pl button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#pl button").forEach(x=>{if(x.className!="btn ok")x.className="btn o"});b.className="btn";L=b;ax(g.find(w=>String(w.id)==b.dataset.k))});
+ document.querySelectorAll("#pq button").forEach(b=>b.onclick=()=>{if(!L)return;
+  if(L.dataset.k==b.dataset.k){L.className=b.className="btn ok";L.onclick=b.onclick=null;L=null;if(!--left){g.forEach(w=>res(w,!bad.has(w.id)));T.i+=5;setTimeout(nx,600)}}
+  else{bad.add(+L.dataset.k);bad.add(+b.dataset.k);bad.add(L.dataset.k);bad.add(b.dataset.k);b.className="btn bad";setTimeout(()=>b.className="btn o",500)}})}
+drop();go("list");
+</script></body></html>
